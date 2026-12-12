@@ -58,12 +58,26 @@ async function checkArea(area: string, expected: string[]): Promise<boolean> {
   }
 
   const jsrEntries = await readdir(jsrRoot, { withFileTypes: true });
-  const actualJsr = jsrEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)
-    .filter((name) => area !== "std" || (name !== "assert" && name !== "test")).sort();
+  const actualJsr = jsrEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  const privateHelpers = new Set<string>();
+  for (const helper of ["assert", "test"]) {
+    if (!actualJsr.includes(helper)) continue;
+    const manifestPath = join(jsrRoot, helper, "deno.json");
+    if (!(await exists(manifestPath))) continue;
+    try {
+      const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+      if (manifest.name === `@neotales/${helper}` && manifest.publish === false) {
+        privateHelpers.add(helper);
+      }
+    } catch {
+      // A malformed helper manifest remains an unexpected package below.
+    }
+  }
+  const publishedJsr = actualJsr.filter((name) => !privateHelpers.has(name)).sort();
   const npmEntries = await readdir(npmRoot, { withFileTypes: true });
   const actualNpm = npmEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-  const missingJsr = expected.filter((name) => !actualJsr.includes(name));
-  const extraJsr = actualJsr.filter((name) => !expected.includes(name));
+  const missingJsr = expected.filter((name) => !publishedJsr.includes(name));
+  const extraJsr = publishedJsr.filter((name) => !expected.includes(name));
   const missingNpm = expected.filter((name) => !actualNpm.includes(name));
   const extraNpm = actualNpm.filter((name) => !expected.includes(name));
   if (missingJsr.length) failures.push(`missing expected ${area}/jsr packages: ${missingJsr.join(", ")}`);

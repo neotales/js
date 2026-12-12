@@ -51,8 +51,8 @@ jobs:
               exit 1
             fi
           }
-          mkdir -p "$temp/missing-twin" "$temp/wrong-name" "$temp/version-mismatch" "$temp/extra-package"
-          for case_name in missing-twin wrong-name version-mismatch extra-package; do
+          mkdir -p "$temp/missing-twin" "$temp/wrong-name" "$temp/version-mismatch" "$temp/extra-package" "$temp/publishable-helper"
+          for case_name in missing-twin wrong-name version-mismatch extra-package publishable-helper; do
             cp -a test-fixtures/valid/std "$temp/$case_name/std"
             cp -a test-fixtures/valid/os "$temp/$case_name/os"
           done
@@ -67,3 +67,6 @@ jobs:
 
           mkdir -p "$temp/extra-package/std/jsr/extra" "$temp/extra-package/std/npm/extra"
           run_rejected_case extra-package "ERROR: unexpected std/jsr packages: extra"
+
+          sed -i 's#\"publish\": false#\"publish\": true#' "$temp/publishable-helper/os/jsr/assert/deno.json"
+          run_rejected_case publishable-helper "ERROR: unexpected os/jsr packages: assert"
