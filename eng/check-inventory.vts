@@ -1,27 +1,39 @@
 import { access, readFile, readdir } from "node:fs/promises";
 import { resolve, join } from "node:path";
 
-const expected = ["args", "chars", "dotenv", "env", "path", "process", "slices", "strings"];
-const root = resolve("std");
+const inventories: Record<string, string[]> = {
+  std: ["args", "chars", "dotenv", "env", "path", "process", "slices", "strings"],
+  os: ["darwin-keychain", "is-elevated", "linux-libsecret", "win-cred", "win-registry"],
+};
 
 async function exists(path: string): Promise<boolean> {
   try { await access(path); return true; } catch { return false; }
 }
 
-let base = root;
-if (!(await exists(join(base, "jsr")))) base = join(root, "std");
-const jsrRoot = join(base, "jsr");
-const npmRoot = join(base, "npm");
-if (!(await exists(jsrRoot)) || !(await exists(npmRoot))) {
-  console.error(`Expected jsr/ and npm/ under ${root} (or ${root}/std)`);
-  throw new Error("Inventory checkout layout is incomplete.");
-} else {
+async function checkArea(area: string, expected: string[]): Promise<boolean> {
+  const areaRoot = resolve(area);
+  if (!(await exists(areaRoot))) {
+    console.log(`${area}: not present; skipped (independent checkout is optional).`);
+    return true;
+  }
+  let base = areaRoot;
+  if (!(await exists(join(base, "jsr"))) || !(await exists(join(base, "npm")))) {
+    base = join(areaRoot, area);
+  }
+  const jsrRoot = join(base, "jsr");
+  const npmRoot = join(base, "npm");
+  if (!(await exists(jsrRoot)) || !(await exists(npmRoot))) {
+    console.error(`ERROR: ${area}: expected jsr/ and npm/ under ${areaRoot} or ${join(areaRoot, area)}`);
+    return false;
+  }
+
   const failures: string[] = [];
   for (const pkg of expected) {
     const jsrPath = join(jsrRoot, pkg, "deno.json");
     const npmPath = join(npmRoot, pkg, "package.json");
-    if (!(await exists(jsrPath))) { failures.push(`missing ${jsrPath}`); continue; }
-    if (!(await exists(npmPath))) { failures.push(`missing ${npmPath}`); continue; }
+    if (!(await exists(jsrPath))) failures.push(`missing JSR manifest: ${jsrPath}`);
+    if (!(await exists(npmPath))) failures.push(`missing npm twin manifest: ${npmPath}`);
+    if (!(await exists(jsrPath)) || !(await exists(npmPath))) continue;
     try {
       const jsr = JSON.parse(await readFile(jsrPath, "utf8"));
       const npm = JSON.parse(await readFile(npmPath, "utf8"));
@@ -33,20 +45,30 @@ if (!(await exists(jsrRoot)) || !(await exists(npmRoot))) {
       failures.push(`${pkg}: invalid manifest JSON (${String(error)})`);
     }
   }
-  const actualEntries = await readdir(jsrRoot, { withFileTypes: true });
-  const actual = actualEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).filter((name) => name !== "assert" && name !== "test").sort();
+
+  const jsrEntries = await readdir(jsrRoot, { withFileTypes: true });
+  const actualJsr = jsrEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+    .filter((name) => area !== "std" || (name !== "assert" && name !== "test")).sort();
   const npmEntries = await readdir(npmRoot, { withFileTypes: true });
   const actualNpm = npmEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-  const missing = expected.filter((name) => !actual.includes(name));
-  const unexpected = actual.filter((name) => !expected.includes(name));
-  if (missing.length) failures.push(`missing expected JSR packages: ${missing.join(", ")}`);
-  if (unexpected.length) failures.push(`unexpected JSR package directories: ${unexpected.join(", ")}`);
+  const missingJsr = expected.filter((name) => !actualJsr.includes(name));
+  const extraJsr = actualJsr.filter((name) => !expected.includes(name));
   const missingNpm = expected.filter((name) => !actualNpm.includes(name));
-  const unexpectedNpm = actualNpm.filter((name) => !expected.includes(name));
-  if (missingNpm.length) failures.push(`missing npm twin directories: ${missingNpm.join(", ")}`);
-  if (unexpectedNpm.length) failures.push(`unexpected npm package directories: ${unexpectedNpm.join(", ")}`);
+  const extraNpm = actualNpm.filter((name) => !expected.includes(name));
+  if (missingJsr.length) failures.push(`missing expected ${area}/jsr packages: ${missingJsr.join(", ")}`);
+  if (extraJsr.length) failures.push(`unexpected ${area}/jsr packages: ${extraJsr.join(", ")}`);
+  if (missingNpm.length) failures.push(`missing expected ${area}/npm twins: ${missingNpm.join(", ")}`);
+  if (extraNpm.length) failures.push(`unexpected ${area}/npm packages: ${extraNpm.join(", ")}`);
   if (failures.length) {
     for (const failure of failures) console.error(`ERROR: ${failure}`);
-    throw new Error("Inventory check failed.");
-  } else console.log(`Inventory OK: ${expected.length} packages; versions are informational only.`);
+    return false;
+  }
+  console.log(`${area}: inventory OK (${expected.length} packages; versions informational only).`);
+  return true;
 }
+
+let ok = true;
+for (const [area, packages] of Object.entries(inventories)) {
+  if (!(await checkArea(area, packages))) ok = false;
+}
+if (!ok) throw new Error("Inventory check failed.");

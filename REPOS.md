@@ -1,8 +1,10 @@
 # Repository inventory
 
-Inventory verified against `/home/dev/work/js-lib` at commit `52239b9d281c8b5490c903e8d5a308eae842dd98` on 2026-12-11. It describes the eight standard-library packages in `std/jsr`; it is not a promise that another checkout has matching versions.
+Catalogs verified read-only against `/home/dev/work/js-lib` at commit `52239b9d281c8b5490c903e8d5a308eae842dd98` on 2026-12-11. `std` and `os` are separate independent package checkouts; neither is a submodule of this coordination repository.
 
-| Package | Direct package dependencies (within std) | Notes |
+## Standard library (`std`)
+
+| Package | Direct package dependencies | Notes |
 | --- | --- | --- |
 | `@neotales/chars` | — | Unicode character predicates/folding |
 | `@neotales/slices` | `chars` | String-oriented slice operations |
@@ -10,15 +12,23 @@ Inventory verified against `/home/dev/work/js-lib` at commit `52239b9d281c8b5490
 | `@neotales/args` | `chars`, `slices`, `strings` | Argument parsing |
 | `@neotales/env` | `args`, `chars`, `strings` | Environment expansion/export helpers |
 | `@neotales/dotenv` | `chars`, `env`, `strings` | Parse/stringify and expansion |
-| `@neotales/path` | — | Path operations, standalone implementation |
+| `@neotales/path` | `chars` | Path operations; character classification uses `chars` |
 | `@neotales/process` | — | Host process abstraction |
 
-The dependency map reflects package-to-package imports found in the package source; `@neotales/test` and `@neotales/assert` are test harness imports and are omitted. Self-imports are also omitted. A maintained check that parses dependency edges is future work; the current inventory script gates package identities and twin presence/name only.
+## Operating-system packages (`os`)
+
+| Package | Direct package dependencies | Notes |
+| --- | --- | --- |
+| `@neotales/darwin-keychain` | — | macOS Keychain integration |
+| `@neotales/is-elevated` | — | Elevation probe |
+| `@neotales/linux-libsecret` | — | Linux Secret Service integration |
+| `@neotales/win-cred` | — | Windows Credential Manager integration |
+| `@neotales/win-registry` | — | Windows Registry integration |
+
+The dependency maps reflect cross-package imports in each package's source. `@neotales/test` and `@neotales/assert` are test harness imports and omitted; self-imports are not package dependencies. For `os`, cross-package source imports were absent at the referenced revision. The checker validates package identities and JSR/npm twin presence, not dependency edges.
 
 ## Local checkout shape
 
-Package code is owned by its independent checkout, not this repository. The inventory checker accepts either `jsr/<package>/deno.json` and `npm/<package>/package.json` at the checkout root, or under a `std/` directory. It expects these package names:
+The independent checkouts are optional and ignored here. Place a clone at `./std/` or `./os/`. For each area, the checker accepts either `jsr/<package>/deno.json` plus `npm/<package>/package.json` directly in that clone, or the same pair under `<area>/jsr` and `<area>/npm` inside the clone (as in `js-lib`'s `std/` and `os/` subdirectories). Missing area checkouts are reported as skipped.
 
-`args`, `chars`, `dotenv`, `env`, `path`, `process`, `slices`, `strings`.
-
-For each package, generated npm twin versions may differ from JSR source versions. Version drift is displayed, not failed; use the owning repository's build/test gates to establish generated twin validity.
+The expected package sets are the tables above. JSR source and npm twin versions are shown but not compared: generated twins may legitimately lag. Use each owning repository's build/test gates to establish generated twin validity.

@@ -22,9 +22,45 @@ jobs:
           mkdir -p "$RUNNER_TEMP/vjs"
           tar -xzf "$RUNNER_TEMP/${archive}" -C "$RUNNER_TEMP/vjs"
           echo "$RUNNER_TEMP/vjs" >> "$GITHUB_PATH"
-      - name: Verify VaelJS and inventory script
+      - name: Check valid std and os inventories
         run: |
+          set -euo pipefail
           vjs --version
-          mkdir -p std
-          cp -a test-fixtures/valid/. std/
-          vjs ./eng/check-inventory.vts
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          cp -a test-fixtures/valid/std "$temp/std"
+          cp -a test-fixtures/valid/os "$temp/os"
+          (cd "$temp" && vjs "$GITHUB_WORKSPACE/eng/check-inventory.vts")
+      - name: Reject inventory failures
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          script="$GITHUB_WORKSPACE/eng/check-inventory.vts"
+          run_rejected_case() {
+            local case_name="$1" expected="$2" output="$temp/$1.out"
+            if (cd "$temp/$case_name" && vjs "$script") >"$output" 2>&1; then
+              echo "ERROR: $case_name unexpectedly passed"
+              cat "$output"
+              exit 1
+            fi
+            if ! grep -F "$expected" "$output"; then
+              echo "ERROR: $case_name failed for an unexpected reason"
+              cat "$output"
+              exit 1
+            fi
+          }
+          mkdir -p "$temp/missing-twin" "$temp/wrong-name" "$temp/extra-package"
+          for case_name in missing-twin wrong-name extra-package; do
+            cp -a test-fixtures/valid/std "$temp/$case_name/std"
+            cp -a test-fixtures/valid/os "$temp/$case_name/os"
+          done
+          rm "$temp/missing-twin/std/npm/chars/package.json"
+          run_rejected_case missing-twin "ERROR: missing npm twin manifest:"
+
+          sed -i 's/@neotales\\/chars/@neotales\\/wrong-name/' "$temp/wrong-name/std/npm/chars/package.json"
+          run_rejected_case wrong-name "expected name @neotales/chars, got @neotales/wrong-name"
+
+          mkdir -p "$temp/extra-package/std/jsr/extra" "$temp/extra-package/std/npm/extra"
+          run_rejected_case extra-package "ERROR: unexpected std/jsr packages: extra"

@@ -5,15 +5,15 @@ Standalone local coordination repository for Neotales JavaScript libraries. The 
 ## Start here
 
 1. Read [AGENTS.md](AGENTS.md) and [REPOS.md](REPOS.md).
-2. Place an independent package checkout under `std/` (ignored by this repository).
+2. Place independent package checkouts under `std/` and/or `os/` (ignored by this repository).
 3. Run the inventory check with VaelJS:
 
    ```sh
-   # Run from the package checkout's parent, with the independent checkout at ./std
+   # Run from this repository root; either optional checkout may be absent.
    vjs ./eng/check-inventory.vts
    ```
 
-The check is local and read-only. It verifies the expected eight std package names and that each JSR source has an npm twin with the same package name. Versions are reported but deliberately need not match: twins may lag. It does not contact registries, build, or publish.
+The check is local and read-only. It verifies the expected eight std and five os package names and that each JSR source has an npm twin with the same package name. Versions are reported but deliberately need not match: twins may lag. It does not contact registries, build, or publish.
 
 ## VaelJS
 
