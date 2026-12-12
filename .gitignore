@@ -1,6 +1,7 @@
 # Independent package checkouts are local working copies, not submodules.
 /std/
 /os/
+/crypto/
 /jsr/
 /npm/
 # Runtime/build/editor noise

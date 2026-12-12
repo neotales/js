@@ -5,26 +5,27 @@ Standalone local coordination repository for Neotales JavaScript libraries. The 
 ## Start here
 
 1. Read [AGENTS.md](AGENTS.md) and [REPOS.md](REPOS.md).
-2. Place independent package checkouts under `std/` and/or `os/` (ignored by this repository).
+2. Place independent package checkouts under `std/`, `os/`, and/or `crypto/` (ignored by this repository).
 3. Run the inventory check with VaelJS:
 
    ```sh
-   # Run from this repository root; either optional checkout may be absent.
+   # Run from this repository root; optional checkouts may be absent.
    vjs ./eng/check-inventory.vts
    ```
 
-The check is local and read-only. It verifies the expected eight std and five os package names, matching JSR/npm twin names, and identical nonempty versions within each pair. Different packages may have different versions. It does not contact registries, build, or publish.
+The check is local and read-only. It verifies expected package names, matching JSR/npm twin names, and identical nonempty versions within each pair. Different packages may have different versions. It does not contact registries, build, or publish.
 
 ## Independent package checkouts
 
-From this repository root, clone either or both package repositories into the ignored directories:
+From this repository root, clone package repositories into the ignored directories as needed:
 
 ```sh
 git clone https://github.com/neotales/js-std.git std
 git clone https://github.com/neotales/js-os.git os
+git clone https://github.com/neotales/js-crypto.git crypto
 ```
 
-These are ordinary independent clones, not submodules. The commands above are documentation only; cloning is a local setup choice and performs no publish or release operation.
+These are ordinary independent clones, not submodules. In particular, `crypto/` is the independent `js-crypto` checkout. The commands above are documentation only; cloning is a local setup choice and performs no publish or release operation.
 
 ## VaelJS
 

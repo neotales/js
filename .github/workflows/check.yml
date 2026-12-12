@@ -22,7 +22,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/vjs"
           tar -xzf "$RUNNER_TEMP/${archive}" -C "$RUNNER_TEMP/vjs"
           echo "$RUNNER_TEMP/vjs" >> "$GITHUB_PATH"
-      - name: Check valid std and os inventories
+      - name: Check valid std, os, and crypto inventories
         run: |
           set -euo pipefail
           vjs --version
@@ -30,6 +30,7 @@ jobs:
           trap 'rm -rf "$temp"' EXIT
           cp -a test-fixtures/valid/std "$temp/std"
           cp -a test-fixtures/valid/os "$temp/os"
+          cp -a test-fixtures/valid/crypto "$temp/crypto"
           (cd "$temp" && vjs "$GITHUB_WORKSPACE/eng/check-inventory.vts")
       - name: Reject inventory failures
         shell: bash
@@ -51,11 +52,15 @@ jobs:
               exit 1
             fi
           }
-          mkdir -p "$temp/missing-twin" "$temp/wrong-name" "$temp/version-mismatch" "$temp/extra-package" "$temp/publishable-helper"
+          mkdir -p "$temp/missing-twin" "$temp/wrong-name" "$temp/version-mismatch" "$temp/extra-package" "$temp/publishable-helper" "$temp/crypto-missing-twin"
           for case_name in missing-twin wrong-name version-mismatch extra-package publishable-helper; do
             cp -a test-fixtures/valid/std "$temp/$case_name/std"
             cp -a test-fixtures/valid/os "$temp/$case_name/os"
+            cp -a test-fixtures/valid/crypto "$temp/$case_name/crypto"
           done
+          cp -a test-fixtures/valid/std "$temp/crypto-missing-twin/std"
+          cp -a test-fixtures/valid/os "$temp/crypto-missing-twin/os"
+          cp -a test-fixtures/valid/crypto "$temp/crypto-missing-twin/crypto"
           rm "$temp/missing-twin/std/npm/chars/package.json"
           run_rejected_case missing-twin "ERROR: missing npm twin manifest:"
 
@@ -70,3 +75,6 @@ jobs:
 
           sed -i 's#\"publish\": false#\"publish\": true#' "$temp/publishable-helper/os/jsr/assert/deno.json"
           run_rejected_case publishable-helper "ERROR: unexpected os/jsr packages: assert"
+
+          rm "$temp/crypto-missing-twin/crypto/npm/keepass/package.json"
+          run_rejected_case crypto-missing-twin "ERROR: missing npm twin manifest:"
