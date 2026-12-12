@@ -13,11 +13,42 @@ Standalone local coordination repository for Neotales JavaScript libraries. The 
    vjs ./eng/check-inventory.vts
    ```
 
-The check is local and read-only. It verifies the expected eight std and five os package names and that each JSR source has an npm twin with the same package name. Versions are reported but deliberately need not match: twins may lag. It does not contact registries, build, or publish.
+The check is local and read-only. It verifies the expected eight std and five os package names, matching JSR/npm twin names, and identical nonempty versions within each pair. Different packages may have different versions. It does not contact registries, build, or publish.
+
+## Independent package checkouts
+
+From this repository root, clone either or both package repositories into the ignored directories:
+
+```sh
+git clone https://github.com/neotales/js-std.git std
+git clone https://github.com/neotales/js-os.git os
+```
+
+These are ordinary independent clones, not submodules. The commands above are documentation only; cloning is a local setup choice and performs no publish or release operation.
 
 ## VaelJS
 
-Install VaelJS using the official, current instructions at [vaeljs.com/getting-started/installation](https://vaeljs.com/getting-started/installation/), then verify with `vjs --version` (and optionally `vjs-lite --version`). The official quickstart documents direct execution of erasable `.vts`/`.ts` files. Do not assume a particular release; consult the official docs for current installation commands. Legacy Bun/Deno package workflows remain compatibility tools.
+The official Linux installation guide is [vaeljs.com/getting-started/installation](https://vaeljs.com/getting-started/installation/). To install the documented pinned release `v0.0.0-alpha.15` on Linux x86_64, download its release archive and checksum list, verify before extraction, and put `vjs` on `PATH`:
+
+```sh
+set -eu
+version=v0.0.0-alpha.15
+archive="vjs-${version}-linux-amd64.tar.gz"
+base="https://github.com/neotales/vaeljs/releases/download/${version}"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+curl --fail --location --silent --show-error "${base}/${archive}" -o "$tmp/$archive"
+curl --fail --location --silent --show-error "${base}/SHA256SUMS.txt" -o "$tmp/SHA256SUMS.txt"
+(cd "$tmp" && grep "  ${archive}$" SHA256SUMS.txt | sha256sum --check --strict)
+mkdir "$tmp/unpacked"
+tar -xzf "$tmp/$archive" -C "$tmp/unpacked"
+mkdir -p "$HOME/.vael/bin"
+install -m 755 "$tmp/unpacked/vjs" "$HOME/.vael/bin/vjs"
+export PATH="$HOME/.vael/bin:$PATH"
+vjs --version
+```
+
+Add `$HOME/.vael/bin` to your shell's `PATH` configuration if it is not already present. For other platforms or the latest official installation instructions, use the linked guide. The official quickstart documents direct execution of erasable `.vts`/`.ts` files. Legacy Bun/Deno package workflows remain compatibility tools.
 
 ## Security
 

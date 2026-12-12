@@ -40,6 +40,17 @@ async function checkArea(area: string, expected: string[]): Promise<boolean> {
       const name = `@neotales/${pkg}`;
       if (jsr.name !== name) failures.push(`${jsrPath}: expected name ${name}, got ${jsr.name}`);
       if (npm.name !== name) failures.push(`${npmPath}: expected name ${name}, got ${npm.name}`);
+      if (typeof jsr.version !== "string" || jsr.version.length === 0) {
+        failures.push(`${jsrPath}: expected a nonempty version`);
+      }
+      if (typeof npm.version !== "string" || npm.version.length === 0) {
+        failures.push(`${npmPath}: expected a nonempty version`);
+      }
+      if (typeof jsr.version === "string" && jsr.version.length > 0 &&
+          typeof npm.version === "string" && npm.version.length > 0 &&
+          jsr.version !== npm.version) {
+        failures.push(`${pkg}: JSR version ${jsr.version} does not match npm version ${npm.version}`);
+      }
       console.log(`${name}: JSR ${jsr.version ?? "(no version)"}; npm ${npm.version ?? "(no version)"}`);
     } catch (error) {
       failures.push(`${pkg}: invalid manifest JSON (${String(error)})`);
@@ -63,7 +74,7 @@ async function checkArea(area: string, expected: string[]): Promise<boolean> {
     for (const failure of failures) console.error(`ERROR: ${failure}`);
     return false;
   }
-  console.log(`${area}: inventory OK (${expected.length} packages; versions informational only).`);
+  console.log(`${area}: inventory OK (${expected.length} packages; each JSR/npm pair has a matching version).`);
   return true;
 }
 

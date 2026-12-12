@@ -31,4 +31,4 @@ The dependency maps reflect cross-package imports in each package's source. `@ne
 
 The independent checkouts are optional and ignored here. Place a clone at `./std/` or `./os/`. For each area, the checker accepts either `jsr/<package>/deno.json` plus `npm/<package>/package.json` directly in that clone, or the same pair under `<area>/jsr` and `<area>/npm` inside the clone (as in `js-lib`'s `std/` and `os/` subdirectories). Missing area checkouts are reported as skipped.
 
-The expected package sets are the tables above. JSR source and npm twin versions are shown but not compared: generated twins may legitimately lag. Use each owning repository's build/test gates to establish generated twin validity.
+The expected package sets are the tables above. For each package, the JSR source and its npm twin must both have a nonempty version and those two versions must be identical. There is no requirement that different packages share a version. Use each owning repository's build/test gates to establish generated twin validity.

@@ -51,8 +51,8 @@ jobs:
               exit 1
             fi
           }
-          mkdir -p "$temp/missing-twin" "$temp/wrong-name" "$temp/extra-package"
-          for case_name in missing-twin wrong-name extra-package; do
+          mkdir -p "$temp/missing-twin" "$temp/wrong-name" "$temp/version-mismatch" "$temp/extra-package"
+          for case_name in missing-twin wrong-name version-mismatch extra-package; do
             cp -a test-fixtures/valid/std "$temp/$case_name/std"
             cp -a test-fixtures/valid/os "$temp/$case_name/os"
           done
@@ -61,6 +61,9 @@ jobs:
 
           sed -i 's#@neotales/chars#@neotales/wrong-name#' "$temp/wrong-name/std/npm/chars/package.json"
           run_rejected_case wrong-name "expected name @neotales/chars, got @neotales/wrong-name"
+
+          sed -i 's#\"version\":\"1.0.0\"#\"version\":\"2.0.0\"#' "$temp/version-mismatch/std/npm/chars/package.json"
+          run_rejected_case version-mismatch "chars: JSR version 1.0.0 does not match npm version 2.0.0"
 
           mkdir -p "$temp/extra-package/std/jsr/extra" "$temp/extra-package/std/npm/extra"
           run_rejected_case extra-package "ERROR: unexpected std/jsr packages: extra"
