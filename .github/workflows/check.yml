@@ -59,7 +59,7 @@ jobs:
           rm "$temp/missing-twin/std/npm/chars/package.json"
           run_rejected_case missing-twin "ERROR: missing npm twin manifest:"
 
-          sed -i 's/@neotales\\/chars/@neotales\\/wrong-name/' "$temp/wrong-name/std/npm/chars/package.json"
+          sed -i 's#@neotales/chars#@neotales/wrong-name#' "$temp/wrong-name/std/npm/chars/package.json"
           run_rejected_case wrong-name "expected name @neotales/chars, got @neotales/wrong-name"
 
           mkdir -p "$temp/extra-package/std/jsr/extra" "$temp/extra-package/std/npm/extra"
