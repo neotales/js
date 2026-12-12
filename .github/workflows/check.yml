@@ -1,0 +1,30 @@
+name: local check
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  inventory-script:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install pinned VaelJS
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=v0.0.0-alpha.15
+          archive="vjs-${version}-linux-amd64.tar.gz"
+          base="https://github.com/neotales/vaeljs/releases/download/${version}"
+          curl --fail --location --silent --show-error "${base}/${archive}" -o "$RUNNER_TEMP/${archive}"
+          curl --fail --location --silent --show-error "${base}/SHA256SUMS.txt" -o "$RUNNER_TEMP/SHA256SUMS.txt"
+          (cd "$RUNNER_TEMP" && grep "  ${archive}$" SHA256SUMS.txt | sha256sum --check --strict)
+          mkdir -p "$RUNNER_TEMP/vjs"
+          tar -xzf "$RUNNER_TEMP/${archive}" -C "$RUNNER_TEMP/vjs"
+          echo "$RUNNER_TEMP/vjs" >> "$GITHUB_PATH"
+      - name: Verify VaelJS and inventory script
+        run: |
+          vjs --version
+          mkdir -p std
+          cp -a test-fixtures/valid/. std/
+          vjs ./eng/check-inventory.vts

@@ -1,0 +1,11 @@
+# Independent package checkouts are local working copies, not submodules.
+/std/
+/jsr/
+/npm/
+# Runtime/build/editor noise
+node_modules/
+.build/
+.env
+.env.*
+!.env.example
+.DS_Store

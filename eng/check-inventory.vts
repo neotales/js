@@ -1,0 +1,52 @@
+import { access, readFile, readdir } from "node:fs/promises";
+import { resolve, join } from "node:path";
+
+const expected = ["args", "chars", "dotenv", "env", "path", "process", "slices", "strings"];
+const root = resolve("std");
+
+async function exists(path: string): Promise<boolean> {
+  try { await access(path); return true; } catch { return false; }
+}
+
+let base = root;
+if (!(await exists(join(base, "jsr")))) base = join(root, "std");
+const jsrRoot = join(base, "jsr");
+const npmRoot = join(base, "npm");
+if (!(await exists(jsrRoot)) || !(await exists(npmRoot))) {
+  console.error(`Expected jsr/ and npm/ under ${root} (or ${root}/std)`);
+  throw new Error("Inventory checkout layout is incomplete.");
+} else {
+  const failures: string[] = [];
+  for (const pkg of expected) {
+    const jsrPath = join(jsrRoot, pkg, "deno.json");
+    const npmPath = join(npmRoot, pkg, "package.json");
+    if (!(await exists(jsrPath))) { failures.push(`missing ${jsrPath}`); continue; }
+    if (!(await exists(npmPath))) { failures.push(`missing ${npmPath}`); continue; }
+    try {
+      const jsr = JSON.parse(await readFile(jsrPath, "utf8"));
+      const npm = JSON.parse(await readFile(npmPath, "utf8"));
+      const name = `@neotales/${pkg}`;
+      if (jsr.name !== name) failures.push(`${jsrPath}: expected name ${name}, got ${jsr.name}`);
+      if (npm.name !== name) failures.push(`${npmPath}: expected name ${name}, got ${npm.name}`);
+      console.log(`${name}: JSR ${jsr.version ?? "(no version)"}; npm ${npm.version ?? "(no version)"}`);
+    } catch (error) {
+      failures.push(`${pkg}: invalid manifest JSON (${String(error)})`);
+    }
+  }
+  const actualEntries = await readdir(jsrRoot, { withFileTypes: true });
+  const actual = actualEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).filter((name) => name !== "assert" && name !== "test").sort();
+  const npmEntries = await readdir(npmRoot, { withFileTypes: true });
+  const actualNpm = npmEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  const missing = expected.filter((name) => !actual.includes(name));
+  const unexpected = actual.filter((name) => !expected.includes(name));
+  if (missing.length) failures.push(`missing expected JSR packages: ${missing.join(", ")}`);
+  if (unexpected.length) failures.push(`unexpected JSR package directories: ${unexpected.join(", ")}`);
+  const missingNpm = expected.filter((name) => !actualNpm.includes(name));
+  const unexpectedNpm = actualNpm.filter((name) => !expected.includes(name));
+  if (missingNpm.length) failures.push(`missing npm twin directories: ${missingNpm.join(", ")}`);
+  if (unexpectedNpm.length) failures.push(`unexpected npm package directories: ${unexpectedNpm.join(", ")}`);
+  if (failures.length) {
+    for (const failure of failures) console.error(`ERROR: ${failure}`);
+    throw new Error("Inventory check failed.");
+  } else console.log(`Inventory OK: ${expected.length} packages; versions are informational only.`);
+}
