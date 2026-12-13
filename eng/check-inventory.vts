@@ -1,5 +1,5 @@
-import { access, readFile, readdir } from "node:fs/promises";
-import { resolve, join } from "node:path";
+import { isNotFoundError, readTextFileSync, readdirSync, statSync } from "vael:fs";
+import { join, resolve } from "vael:path";
 
 const inventories: Record<string, string[]> = {
   std: ["args", "chars", "dotenv", "env", "path", "process", "slices", "strings"],
@@ -7,37 +7,44 @@ const inventories: Record<string, string[]> = {
   crypto: ["age", "crypto", "keepass", "x509"],
 };
 
-async function exists(path: string): Promise<boolean> {
-  try { await access(path); return true; } catch { return false; }
+function exists(path: string): boolean {
+  try {
+    statSync(path);
+    return true;
+  } catch (error) {
+    if (isNotFoundError(error)) return false;
+    throw error;
+  }
 }
 
-async function checkArea(area: string, expected: string[]): Promise<boolean> {
+function checkArea(area: string, expected: string[]): boolean {
   const areaRoot = resolve(area);
-  if (!(await exists(areaRoot))) {
+  if (!exists(areaRoot)) {
     console.log(`${area}: not present; skipped (independent checkout is optional).`);
     return true;
   }
   let base = areaRoot;
-  if (!(await exists(join(base, "jsr"))) || !(await exists(join(base, "npm")))) {
+  if (!exists(join(base, "jsr")) || !exists(join(base, "npm"))) {
     base = join(areaRoot, area);
   }
   const jsrRoot = join(base, "jsr");
   const npmRoot = join(base, "npm");
-  if (!(await exists(jsrRoot)) || !(await exists(npmRoot))) {
+  if (!exists(jsrRoot) || !exists(npmRoot)) {
     console.error(`ERROR: ${area}: expected jsr/ and npm/ under ${areaRoot} or ${join(areaRoot, area)}`);
     return false;
   }
 
   const failures: string[] = [];
+  const familyVersions = new Map<string, string>();
   for (const pkg of expected) {
     const jsrPath = join(jsrRoot, pkg, "deno.json");
     const npmPath = join(npmRoot, pkg, "package.json");
-    if (!(await exists(jsrPath))) failures.push(`missing JSR manifest: ${jsrPath}`);
-    if (!(await exists(npmPath))) failures.push(`missing npm twin manifest: ${npmPath}`);
-    if (!(await exists(jsrPath)) || !(await exists(npmPath))) continue;
+    if (!exists(jsrPath)) failures.push(`missing JSR manifest: ${jsrPath}`);
+    if (!exists(npmPath)) failures.push(`missing npm twin manifest: ${npmPath}`);
+    if (!exists(jsrPath) || !exists(npmPath)) continue;
     try {
-      const jsr = JSON.parse(await readFile(jsrPath, "utf8"));
-      const npm = JSON.parse(await readFile(npmPath, "utf8"));
+      const jsr = JSON.parse(readTextFileSync(jsrPath));
+      const npm = JSON.parse(readTextFileSync(npmPath));
       const name = `@neotales/${pkg}`;
       if (jsr.name !== name) failures.push(`${jsrPath}: expected name ${name}, got ${jsr.name}`);
       if (npm.name !== name) failures.push(`${npmPath}: expected name ${name}, got ${npm.name}`);
@@ -52,21 +59,36 @@ async function checkArea(area: string, expected: string[]): Promise<boolean> {
           jsr.version !== npm.version) {
         failures.push(`${pkg}: JSR version ${jsr.version} does not match npm version ${npm.version}`);
       }
+      if (typeof jsr.version === "string" && jsr.version.length > 0) {
+        familyVersions.set(pkg, jsr.version);
+      }
       console.log(`${name}: JSR ${jsr.version ?? "(no version)"}; npm ${npm.version ?? "(no version)"}`);
     } catch (error) {
       failures.push(`${pkg}: invalid manifest JSON (${String(error)})`);
     }
   }
 
-  const jsrEntries = await readdir(jsrRoot, { withFileTypes: true });
-  const actualJsr = jsrEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  const distinctVersions = [...new Set(familyVersions.values())].sort();
+  if (distinctVersions.length > 1) {
+    const detail = [...familyVersions.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([pkg, version]) => `${pkg}=${version}`)
+      .join(", ");
+    console.log(
+      `WARNING: ${area}: family version mismatch (packages do not share one version): ${detail}`,
+    );
+  }
+
+  const actualJsr = [...readdirSync(jsrRoot)]
+    .filter((entry) => entry.isDirectory)
+    .map((entry) => entry.name);
   const privateHelpers = new Set<string>();
   for (const helper of ["assert", "test"]) {
     if (!actualJsr.includes(helper)) continue;
     const manifestPath = join(jsrRoot, helper, "deno.json");
-    if (!(await exists(manifestPath))) continue;
+    if (!exists(manifestPath)) continue;
     try {
-      const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+      const manifest = JSON.parse(readTextFileSync(manifestPath));
       if (manifest.name === `@neotales/${helper}` && manifest.publish === false) {
         privateHelpers.add(helper);
       }
@@ -75,8 +97,10 @@ async function checkArea(area: string, expected: string[]): Promise<boolean> {
     }
   }
   const publishedJsr = actualJsr.filter((name) => !privateHelpers.has(name)).sort();
-  const npmEntries = await readdir(npmRoot, { withFileTypes: true });
-  const actualNpm = npmEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  const actualNpm = [...readdirSync(npmRoot)]
+    .filter((entry) => entry.isDirectory)
+    .map((entry) => entry.name)
+    .sort();
   const missingJsr = expected.filter((name) => !publishedJsr.includes(name));
   const extraJsr = publishedJsr.filter((name) => !expected.includes(name));
   const missingNpm = expected.filter((name) => !actualNpm.includes(name));
@@ -95,6 +119,6 @@ async function checkArea(area: string, expected: string[]): Promise<boolean> {
 
 let ok = true;
 for (const [area, packages] of Object.entries(inventories)) {
-  if (!(await checkArea(area, packages))) ok = false;
+  if (!checkArea(area, packages)) ok = false;
 }
 if (!ok) throw new Error("Inventory check failed.");

@@ -6,14 +6,17 @@ Standalone local coordination repository for Neotales JavaScript libraries. The 
 
 1. Read [AGENTS.md](AGENTS.md) and [REPOS.md](REPOS.md).
 2. Place independent package checkouts under `std/`, `os/`, and/or `crypto/` (ignored by this repository).
-3. Run the inventory check with VaelJS:
+3. Run the checks with VaelJS (`v0.0.0-alpha.16` tasks in `vael.jsonc`):
 
    ```sh
    # Run from this repository root; optional checkouts may be absent.
-   vjs ./eng/check-inventory.vts
+   vjs tasks        # list tasks: check:inventory, check:pins, check
+   vjs check        # inventory + action-pin checks
+   vjs ./eng/check-inventory.vts   # inventory check directly
+   vjs --no-node-compat --no-node-globals ./eng/check-inventory.vts  # native mode
    ```
 
-The check is local and read-only. It verifies expected package names, matching JSR/npm twin names, and identical nonempty versions within each pair. Different packages may have different versions. It does not contact registries, build, or publish.
+The check is local and read-only. It verifies expected package names, matching JSR/npm twin names, and identical nonempty versions within each pair. Packages within one family are reported as a warning when their versions differ (lockstep families should align them); different families may differ freely. It does not contact registries, build, or publish. `vjs check:pins` verifies every third-party `uses:` in `.github/workflows/*.yml` is pinned to a 40-char commit SHA with a `# v...` comment.
 
 ## Independent package checkouts
 
@@ -29,11 +32,11 @@ These are ordinary independent clones, not submodules. In particular, `crypto/` 
 
 ## VaelJS
 
-The official Linux installation guide is [vaeljs.com/getting-started/installation](https://vaeljs.com/getting-started/installation/). To install the documented pinned release `v0.0.0-alpha.15` on Linux x86_64, download its release archive and checksum list, verify before extraction, and put `vjs` on `PATH`:
+The official Linux installation guide is [vaeljs.com/getting-started/installation](https://vaeljs.com/getting-started/installation/). To install the documented pinned release `v0.0.0-alpha.16` on Linux x86_64, download its release archive and checksum list, verify before extraction, and put `vjs` on `PATH`:
 
 ```sh
 set -eu
-version=v0.0.0-alpha.15
+version=v0.0.0-alpha.16
 archive="vjs-${version}-linux-amd64.tar.gz"
 base="https://github.com/neotales/vaeljs/releases/download/${version}"
 tmp="$(mktemp -d)"

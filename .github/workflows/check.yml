@@ -4,16 +4,21 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   inventory-script:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install pinned VaelJS
         shell: bash
         run: |
           set -euo pipefail
-          version=v0.0.0-alpha.15
+          version=v0.0.0-alpha.16
           archive="vjs-${version}-linux-amd64.tar.gz"
           base="https://github.com/neotales/vaeljs/releases/download/${version}"
           curl --fail --location --silent --show-error "${base}/${archive}" -o "$RUNNER_TEMP/${archive}"
@@ -78,3 +83,17 @@ jobs:
 
           rm "$temp/crypto-missing-twin/crypto/npm/keepass/package.json"
           run_rejected_case crypto-missing-twin "ERROR: missing npm twin manifest:"
+      - name: Run VaelJS tasks (vjs check)
+        shell: bash
+        run: |
+          set -euo pipefail
+          vjs --version
+          vjs tasks
+          vjs check
+      - name: Verify native VaelJS mode (no node compat/globals)
+        shell: bash
+        run: |
+          set -euo pipefail
+          vjs --no-node-compat --no-node-globals ./eng/check-inventory.vts
+          vjs --no-node-compat --no-node-globals ./eng/check-action-pins.vts
+          vjs test eng/check-action-pins.test.vts

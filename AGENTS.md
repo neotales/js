@@ -8,5 +8,7 @@ Standalone coordination repository for JavaScript libraries. `std/` and `os/` ar
 - Each optional checkout accepts `jsr/<name>` + `npm/<name>` at its root, or nested under its matching area directory.
 - Child package clones and generated trees are ignored; do not stage them.
 - Default branch is `dev`; no `main`/`master`.
-- New scripts use VaelJS (`vjs`) and erasable TypeScript `.vts`/`.ts`. Bun and Deno remain compatibility tools for their existing package test lanes, not the default for new automation.
-- `vjs ./eng/check-inventory.vts` checks local `./std` and `./os` package shapes, with no network access or publishing.
+- New scripts use VaelJS (`vjs` `v0.0.0-alpha.16`) and erasable TypeScript `.vts`/`.ts`, on native `vael:fs`/`vael:path` (no `node:*` imports). Bun and Deno remain compatibility tools for their existing package test lanes, not the default for new automation.
+- Tasks live in `vael.jsonc`: `vjs tasks` lists them, `vjs check` runs `check:inventory` + `check:pins`. CI pins VaelJS `v0.0.0-alpha.16` (SHA256SUMS-verified) and runs `vjs check` plus a native-mode (`--no-node-compat --no-node-globals`) pass.
+- `vjs ./eng/check-inventory.vts` checks local `./std`, `./os`, and `./crypto` package shapes (JSR/npm twin match; intra-family version drift is a warning), with no network access or publishing.
+- `vjs ./eng/check-action-pins.vts` verifies every third-party `uses:` in `.github/workflows/*.yml` is pinned to a 40-char commit SHA with a `# v...` comment; test via `vjs test eng/check-action-pins.test.vts`.
