@@ -40,6 +40,10 @@ All three families are validated against their independent local checkouts (not 
 
 Library structure across VaelJS (native & Lite), Bun, Deno, Node.js, Ende, txiki.js, QuickJS-ng, Cloudflare `workerd`, JerryScript, and browsers — universal bind-once `.`, decoupled `./vael`/`./bun`/`./deno`/`./node`/`./txiki` subpaths, and npm conditional `"exports"` — is specified in [docs/multi-runtime-architecture.md](docs/multi-runtime-architecture.md). **ClearScript (.NET V8) support is retired**: Neotales is implementing VaelJS support directly in .NET instead.
 
+Two npm conditional-export profiles are in use: (1) the full 3-layer host-coupled profile (`env`, `process`, `js-os`) with isolated `./vael`/`./bun`/`./deno`/`./node`/`./txiki` subpaths; and (2) the **native VaelJS acceleration tier** — `["vael", "import", "default"]` on `"."` plus an explicit `./vael` subpath and bind-once `.` — for compute/parser-heavy libraries with a Rust-native `vael:*` builtin (`strings`, `dotenv`, `path`, `slices`), keeping pure-JS fallbacks and additive JS-only exports intact elsewhere. `@neotales/args` (no `vael:args` builtin yet) and `@neotales/chars` (per-codepoint JS↔Rust crossing is slower than inlined JS lookup tables on JIT `vjs`) intentionally stay pure JS without a `"vael"` condition.
+
+Every exported declaration (including runtime subpaths) must also carry lint-clean JSDoc — `deno doc --lint` with 0 errors (`missing-jsdoc`, `private-type-ref`, `missing-return-type`), and per callable: summary, every `@param`, `@returns` (non-void), accurate `@throws`, and a fenced `@example` importing from the exact exported package/subpath in `deno.json`. This is enforced by the automated `check:jsdoc` gate (`eng/scripts/check-jsdoc.vts`, wired into each package repo's `vjs check`).
+
 ## Release strategy
 
 Mirrors `neotales/rs` (lockstep family repo + bare annotated SemVer tag):

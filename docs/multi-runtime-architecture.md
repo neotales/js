@@ -21,6 +21,14 @@ Design rules that follow from the goal:
   Base64, or URL parsing written in portable JavaScript for constrained
   hosts (QuickJS-ng, JerryScript, embedded environments) instead of assuming
   a host builtin exists.
+- **Native acceleration only where it proves out:** a package gains a
+  `"vael"` condition and a `./vael` subpath only when a Rust-native `vael:*`
+  builtin makes its compute/parser-heavy core measurably faster (see the
+  native VaelJS acceleration tier below); the pure-JS implementation remains
+  the fallback for every other runtime.
+- **Mandatory JSDoc:** every exported declaration carries lint-clean JSDoc,
+  enforced by the automated `check:jsdoc` gate (see the JSDoc standard
+  below).
 
 ### ClearScript retirement
 
@@ -173,22 +181,74 @@ Key-order and typing rules:
 4. **Identical public API across all conditions:** `vael`, `bun`, `deno`,
    `node`, `txiki`, and `mod` export the exact same public symbols and
    TypeScript signatures.
-5. **VaelJS condition readiness:** `vjs`/`vjs-lite` (`v0.0.0-alpha.16`)
-   currently match `["import", "default"]`, so they fall into `"import"` →
-   bind-once `mod.js`. Once `vaeljs-npm` adds `"vael"` to its active
-   conditions, `vjs` automatically upgrades to `./esm/vael.js` with zero
-   consumer changes.
+5. **VaelJS condition (live):** `vjs`/`vjs-lite` match `"vael"` first, so
+   they route directly to `./esm/vael.js` on packages that ship the condition
+   (the full 3-layer profile above and the native VaelJS acceleration tier
+   below), with zero consumer changes. Packages without a `"vael"` condition
+   fall through to `"import"`/`"default"` → bind-once `mod.js` (pure JS).
 
 `deno.json` stays flat string exports (e.g. `"./vael": "./vael.ts"`) because
 JSR requires flat paths there; conditional `"exports"` exist only in the
 generated npm `package.json`, never hand-edited.
 
+#### Native VaelJS acceleration tier
+
+Some otherwise pure-JS libraries are compute/parser-heavy enough that a
+Rust-native `vael:*` builtin is worth a dedicated condition — without
+becoming host-coupled packages. These packages ship a second profile, the
+**native VaelJS acceleration tier**, live today for `@neotales/strings`,
+`@neotales/dotenv`, `@neotales/path`, and `@neotales/slices`:
+
+```json
+{
+  "exports": {
+    ".": {
+      "vael":    { "types": "./types/vael.d.ts", "default": "./esm/vael.js" },
+      "import":  { "types": "./types/mod.d.ts",  "default": "./esm/mod.js" },
+      "default": { "types": "./types/mod.d.ts",  "default": "./esm/mod.js" }
+    },
+    "./vael": { "types": "./types/vael.d.ts", "default": "./esm/vael.js" }
+  }
+}
+```
+
+- **Condition profile:** `"."` is exactly `["vael", "import", "default"]`
+  (types first in every condition) — there are no `"bun"`/`"deno"`/`"node"`
+  conditions, because those runtimes run the pure-JS fallback via
+  `"import"`/`"default"`. An explicit `./vael` subpath is also published on
+  both registries (flat `"./vael": "./vael.ts"` on JSR) for consumers that
+  import the native entrypoint directly.
+- **Bind-once `.`:** the `deno.json` `"."` (`mod.ts`) stays the universal
+  entrypoint. On npm, `"vael"` resolves `"."` straight to `vael.js`, so the
+  bind-once selector has no per-call branching to do there; on JSR and in
+  other runtimes `mod.ts` applies the same bind-once discipline — binding
+  the native builtin once when a `vael:*` builtin is present and falling
+  back to the pure-JS implementation otherwise.
+- **Payoff:** multi-× to >100× speedups on `vjs` and `vjs-lite`, where the
+  Rust builtin absorbs the hot compute/parser work.
+- **Fallbacks and API parity:** every other runtime keeps the pure-JS
+  fallback unchanged, additive JS-only exports stay intact for those
+  runtimes, and the public API (symbols and TypeScript signatures) is
+  identical across the `"vael"` and `"import"`/`"default"` entries — the
+  native entrypoint accelerates the same exports, it does not fork them.
+- **Eligibility is empirical, not automatic.** Two pure-JS packages
+  deliberately stay out of the tier, with no `"vael"` condition and no
+  `./vael` subpath:
+  - **`@neotales/args`** — there is no `vael:args` builtin yet, so there is
+    no native core to accelerate with. It stays pure JS (and joins the tier
+    only if/when such a builtin lands and proves faster).
+  - **`@neotales/chars`** — its predicates are per-codepoint lookups, and a
+    JS↔Rust crossing on every codepoint is slower than the inlined JS lookup
+    tables already used on JIT `vjs`. The crossing cost, not a missing
+    builtin, is the disqualifier; it stays pure JS unless a bulk/batched
+    native API changes that economics.
+
 ### Registry resolution matrix
 
 | Registry | Import `@neotales/pkg` | Import `@neotales/pkg/<runtime>` |
 | --- | --- | --- |
-| **npm** | Direct runtime file on VaelJS (once `"vael"` is enabled), Bun, Deno, Node; universal bind-once `mod.js` on browsers, `workerd`, QuickJS-ng, txiki, and unmatched runtimes via `"import"`/`"default"` | Everyone importing that explicit subpath gets that single-runtime adapter |
-| **JSR** (`jsr:` / `npm.jsr.io`) | Everyone (`mod.ts`, flat exports only, zero per-call branching) | Everyone importing that explicit subpath |
+| **npm** | Direct runtime file on VaelJS for packages shipping a `"vael"` condition (full profile and acceleration tier), Bun, Deno, Node; universal bind-once `mod.js` on browsers, `workerd`, QuickJS-ng, txiki, unmatched runtimes, and pure-JS packages without a `"vael"` condition via `"import"`/`"default"` | Everyone importing that explicit subpath gets that single-runtime adapter (including the acceleration tier's `./vael`) |
+| **JSR** (`jsr:` / `npm.jsr.io`) | Everyone (`mod.ts`, flat exports only, zero per-call branching; acceleration-tier packages bind the native builtin once when present, else pure JS) | Everyone importing that explicit subpath |
 
 ## JSR & security invariants
 
@@ -204,16 +264,44 @@ generated npm `package.json`, never hand-edited.
 3. **JSR fast-types ("no slow types"):** every exported `const` and function
    across all runtime subpaths carries explicit type annotations.
 4. **JSR doc score:** every exported runtime subpath carries a `@module`
-   JSDoc header, and JSDoc is preserved on all exports.
+   JSDoc header, and JSDoc is preserved on all exports (see the mandatory
+   JSDoc standard below).
 5. **Zero top-level `await`** and zero constructor parameter properties
    (erasable TypeScript, zero-stall imports on every runtime).
+
+## Mandatory JSDoc standard (`check:jsdoc`)
+
+Every exported declaration — functions, classes, constructors, public
+methods, properties, interfaces, type aliases, enums, and exported consts,
+**including every runtime subpath entrypoint** (`./vael`, `./bun`, `./deno`,
+`./node`, `./txiki`, and domain subpaths) — MUST carry JSDoc documenting
+its public contract:
+
+- **Lint-clean:** `deno doc --lint` reports **0 errors** for the package —
+  no `missing-jsdoc`, no `private-type-ref`, and no `missing-return-type`.
+- **Automated gate:** each publishable package repo wires an
+  `eng/scripts/check-jsdoc.vts` script into its `check:jsdoc` task and into
+  `vjs check`; a lint failure fails `vjs check` (and therefore CI). The bare
+  presence of a doc comment is not enough — the gate is what makes the
+  standard mandatory rather than aspirational.
+- **Callable completeness:** every exported callable documents a summary,
+  **every** `@param`, an `@returns` for non-`void` returns, an accurate
+  `@throws` matching the error types/codes the implementation actually
+  throws, and at least one fenced `@example` code block.
+
+`@example` imports must come from the **exact** exported package/subpath the
+symbol lives on in `deno.json` — root symbols from the package root (e.g.
+`@neotales/strings`), subpath symbols from that subpath (e.g.
+`@neotales/path/vael`) — never from a sibling entrypoint, a relative path,
+or a specifier that does not resolve as published.
 
 ## Package applicability & future blueprint
 
 | Package(s) | Pattern | Details |
 | --- | --- | --- |
-| **Pure-JS** (`chars`, `slices`, `strings`, `args`, `dotenv`, `js-crypto`) | Single `.` entrypoint (plus lightweight domain subpaths like `@neotales/x509/pem`) | No host-runtime branching; do not add redundant runtime subpaths. |
-| `@neotales/path` | Bind-once in `_globals.ts` only | Keeps its existing `./posix` and `./windows` subpaths; only `cwd()` and `isWindows` touch the host. |
+| **Pure-JS, no `"vael"` condition** (`args`, `chars`, `js-crypto`) | Single `.` entrypoint (plus lightweight domain subpaths like `@neotales/x509/pem`) | No host-runtime branching; do not add redundant runtime subpaths. `@neotales/args` has no `vael:args` builtin yet and `@neotales/chars`' per-codepoint JS↔Rust crossing loses to inlined JS lookup tables on JIT `vjs`, so both stay pure JS. |
+| `@neotales/strings`, `@neotales/dotenv`, `@neotales/slices` | Native VaelJS acceleration tier | npm `"."` = `["vael", "import", "default"]` plus explicit `./vael` subpath and universal bind-once `.`; Rust-native `vael:*` builtin absorbs the compute/parser hot path on `vjs`/`vjs-lite`, pure-JS fallback and additive JS-only exports unchanged elsewhere. |
+| `@neotales/path` | Bind-once in `_globals.ts` + native VaelJS acceleration tier | Keeps its existing `./posix` and `./windows` subpaths; only `cwd()` and `isWindows` touch the host. Ships the acceleration-tier profile (`["vael", "import", "default"]` + `./vael`) like `strings`/`dotenv`/`slices`. |
 | `@neotales/env`, `@neotales/process` | Full 3-layer pattern | Bind-once `.` + isolated `./vael`, `./bun`, `./deno`, `./node`, `./txiki` + npm conditional `"exports"`. |
 | `js-os` (all 5: `darwin-keychain`, `linux-libsecret`, `win-cred`, `win-registry`, `is-elevated`) | Full 3-layer pattern | Decoupled from multi-backend `ffi.ts`/`registry.ts` barrels; lazy bind-once FFI on `.`; npm conditional `"exports"`. |
 | **Future `@neotales/fs` (`js-fs`) and `@neotales/exec` (`js-exec`)** | Full 3-layer pattern from day 1 | See the `@neotales/fs` contract below; `exec` aligns to `vael:exec` (argv-only, no implicit shell). |
