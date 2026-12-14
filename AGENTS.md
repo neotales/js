@@ -5,6 +5,7 @@ Standalone coordination repository for JavaScript libraries. `std/` and `os/` ar
 ## Layout and workflow
 
 - `REPOS.md` is the inventory and dependency reference; update it with package changes.
+- `docs/multi-runtime-architecture.md` is the multi-runtime design reference (bind-once dispatch, decoupled runtime subpaths, npm conditional exports, ClearScript retirement in favor of VaelJS in .NET); update it with architecture changes.
 - Each optional checkout accepts `jsr/<name>` + `npm/<name>` at its root, or nested under its matching area directory.
 - Child package clones and generated trees are ignored; do not stage them.
 - Default branch is `dev`; no `main`/`master`.

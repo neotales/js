@@ -5,8 +5,9 @@ Standalone local coordination repository for Neotales JavaScript libraries. The 
 ## Start here
 
 1. Read [AGENTS.md](AGENTS.md) and [REPOS.md](REPOS.md).
-2. Place independent package checkouts under `std/`, `os/`, and/or `crypto/` (ignored by this repository).
-3. Run the checks with VaelJS (`v0.0.0-alpha.16` tasks in `vael.jsonc`):
+2. For the multi-runtime design (bind-once dispatch, decoupled runtime subpaths, npm conditional exports, and ClearScript retirement in favor of VaelJS in .NET), see [docs/multi-runtime-architecture.md](docs/multi-runtime-architecture.md).
+3. Place independent package checkouts under `std/`, `os/`, and/or `crypto/` (ignored by this repository).
+4. Run the checks with VaelJS (`v0.0.0-alpha.16` tasks in `vael.jsonc`):
 
    ```sh
    # Run from this repository root; optional checkouts may be absent.

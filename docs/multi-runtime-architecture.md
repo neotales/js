@@ -1,0 +1,231 @@
+# Multi-runtime architecture
+
+How Neotales JavaScript libraries are structured to run across many
+runtimes without per-call branching or coupled runtime adapters.
+
+## Goal
+
+Neotales JavaScript libraries target as many JavaScript runtimes as
+practical — **VaelJS** (native and Lite), **Bun**, **Deno**, **Node.js**,
+**Ende**, **txiki.js**, **QuickJS-ng**, **Cloudflare `workerd`**,
+**JerryScript**, and **browsers** — without forcing every consumer to pay
+per-call runtime branching or parse unrelated runtimes' FFI glue.
+
+Design rules that follow from the goal:
+
+- **Erasable TypeScript** (`.ts`/`.vts`): type-only syntax that runtimes can
+  strip; no enums, namespaces, or constructor parameter properties.
+- **Zero top-level `await`**: importing a module never blocks on host setup,
+  so import stays cheap and predictable everywhere.
+- **Pure-JS fallbacks** where host Web APIs are absent: e.g. UTF-8 handling,
+  Base64, or URL parsing written in portable JavaScript for constrained
+  hosts (QuickJS-ng, JerryScript, embedded environments) instead of assuming
+  a host builtin exists.
+
+### ClearScript retirement
+
+**ClearScript (.NET V8) support is retired** across `neotales/js`,
+`js-std`, `js-os`, and `js-crypto`. Neotales is implementing **VaelJS
+support directly in .NET**, which supersedes ClearScript as the .NET
+JavaScript embedding path. ClearScript host projects, test scripts, CI
+matrix lanes, and npm keywords are removed; pure-JS fallbacks (UTF-8,
+Base64, `file://`, `otpauth://`, zero top-level `await`) stay, because
+QuickJS-ng, JerryScript, and constrained embedded hosts still rely on them.
+
+## Costs this architecture eliminates
+
+1. **Per-call runtime branching.** Hot functions (for example environment
+   accessors, `process.cwd()`/`chdir()`, path `cwd()`, elevation probes)
+   previously walked multi-runtime `if/else` chains and repeated
+   `Vael.getBuiltInModule(...)` lookups on every invocation.
+2. **Coupled runtime subpaths.** A runtime subpath previously routed through
+   shared multi-backend barrels that statically imported every runtime's FFI
+   adapter, so importing one runtime parsed all of them.
+
+## The three-layer dispatch & packaging architecture
+
+### 1. Universal `.` (`mod.ts`) with bind-once dispatch
+
+JSR (`deno.json`) only allows flat string paths in `"exports"` (no
+conditional export objects), and npm consumers on browsers, edge workers,
+QuickJS-ng, or other runtimes fall through to `"import"`/`"default"`.
+Therefore `"."` (`mod.ts`) remains universal and uses **bind-once
+dispatch**: the host runtime is resolved once per module lifetime, never on
+every call.
+
+- **Cheap host globals (`env`, `process`, `path`):** detect the host once at
+  module initialization and bind exported functions directly to the active
+  adapter.
+- **Native / FFI modules (`js-os`):** select and cache the active backend
+  lazily on first call. Importing never triggers `dlopen()` and never needs
+  top-level `await`; once resolved, subsequent calls hit the cached backend
+  handle directly.
+
+Illustrative bind-once entrypoint (cheap host globals):
+
+```ts
+// mod.ts — resolve once, then export the bound functions directly.
+import { getVaelEnvBackend } from "./_vael_env.ts";
+import { getHostEnvBackend } from "./_host_env.ts";
+
+type EnvBackend = { get(name: string): string | undefined };
+
+const backend: EnvBackend = getVaelEnvBackend() ?? getHostEnvBackend();
+
+export function get(name: string): string | undefined {
+  return backend.get(name);
+}
+```
+
+Illustrative lazy FFI entrypoint (no `dlopen()` at import, no top-level
+`await`):
+
+```ts
+// mod.ts — backend selected and cached on first call only.
+import type { Backend } from "./_core.ts";
+
+let cached: Backend | undefined;
+
+function backend(): Backend {
+  cached ??= loadNativeBackend(); // first call only; cached afterwards
+  return cached;
+}
+
+export function readSecret(service: string, account: string): string | null {
+  return backend().readSecret(service, account);
+}
+```
+
+Result: zero per-call branching for JSR root imports, `npm.jsr.io`, and npm
+`"import"`/`"default"` fallbacks.
+
+### 2. True decoupled runtime subpaths (`./vael`, `./bun`, `./deno`, `./node`, `./txiki`)
+
+Every host-coupled package splits its module graph into pure core logic plus
+one single-runtime adapter per subpath:
+
+```text
+<package>/
+├── _core.ts / types.ts / errors.ts
+│     Pure shared logic (validation, encoding, errors, types, a factory
+│     taking a Backend interface). ZERO runtime globals or FFI imports.
+├── vael.ts    (export "./vael")
+│     Imports ONLY pure core + Vael.getBuiltInModule("vael:...") bound once.
+├── bun.ts     (export "./bun")
+│     Imports ONLY pure core + Bun adapter / ffi_bun.ts.
+├── deno.ts    (export "./deno")
+│     Imports ONLY pure core + Deno adapter / ffi_deno.ts.
+├── node.ts    (export "./node")
+│     Imports ONLY pure core + Node adapter / ffi_node.ts
+│     (+ ffi_koffi.ts where applicable).
+├── txiki.ts   (export "./txiki")
+│     Imports ONLY pure core + txiki adapter / ffi_txiki.ts.
+└── mod.ts     (export ".")
+      Universal bind-once selector — the ONLY file allowed to wire
+      multiple adapters.
+```
+
+Importing a runtime subpath therefore never statically imports or parses
+sibling runtime adapters or multi-backend `ffi.ts` barrels. This is enforced
+by a **static import-graph isolation check in CI**: walk static `import` /
+`export ... from` edges from each `./<runtime>` entrypoint and fail the build
+if any single-runtime entrypoint transitively imports a sibling runtime's
+adapter or the multi-backend universal barrel (`ffi.ts`, `mod.ts`, etc.).
+
+### 3. Automatic npm conditional `"exports"`
+
+The npm twin is generated from `deno.json` at build time (via `dnt` in
+`eng/scripts/transpile.ts`). For packages that ship isolated runtime
+subpaths, the generated `package.json` emits WinterCG / WinterTC Runtime
+Keys on `"."`, nesting `"types"` first in every condition:
+
+```json
+{
+  "exports": {
+    ".": {
+      "vael":   { "types": "./types/vael.d.ts", "default": "./esm/vael.js" },
+      "bun":    { "types": "./types/bun.d.ts",  "default": "./esm/bun.js" },
+      "deno":   { "types": "./types/deno.d.ts", "default": "./esm/deno.js" },
+      "node":   { "types": "./types/node.d.ts", "default": "./esm/node.js" },
+      "import": { "types": "./types/mod.d.ts",  "default": "./esm/mod.js" },
+      "default": { "types": "./types/mod.d.ts", "default": "./esm/mod.js" }
+    },
+    "./vael":  { "types": "./types/vael.d.ts",  "default": "./esm/vael.js" },
+    "./bun":   { "types": "./types/bun.d.ts",   "default": "./esm/bun.js" },
+    "./deno":  { "types": "./types/deno.d.ts",  "default": "./esm/deno.js" },
+    "./node":  { "types": "./types/node.d.ts",  "default": "./esm/node.js" },
+    "./txiki": { "types": "./types/txiki.d.ts", "default": "./esm/txiki.js" }
+  }
+}
+```
+
+Key-order and typing rules:
+
+1. **`"vael"`, `"bun"`, and `"deno"` MUST precede `"node"`.** Bun's active
+   condition set is `["bun", "node", "import", "default"]` and Deno's is
+   `["deno", "node", "import", "default"]`; both include `"node"`, so putting
+   `"node"` earlier would break Bun and Deno routing.
+2. **`"import"` and `"default"` MUST appear last** and point to
+   `./esm/mod.js` (the universal bind-once entrypoint).
+3. **`"types"` MUST be first** inside every nested condition object so
+   TypeScript (`node16`, `nodenext`, `bundler`) resolves declarations
+   cleanly.
+4. **Identical public API across all conditions:** `vael`, `bun`, `deno`,
+   `node`, `txiki`, and `mod` export the exact same public symbols and
+   TypeScript signatures.
+5. **VaelJS condition readiness:** `vjs`/`vjs-lite` (`v0.0.0-alpha.16`)
+   currently match `["import", "default"]`, so they fall into `"import"` →
+   bind-once `mod.js`. Once `vaeljs-npm` adds `"vael"` to its active
+   conditions, `vjs` automatically upgrades to `./esm/vael.js` with zero
+   consumer changes.
+
+`deno.json` stays flat string exports (e.g. `"./vael": "./vael.ts"`) because
+JSR requires flat paths there; conditional `"exports"` exist only in the
+generated npm `package.json`, never hand-edited.
+
+### Registry resolution matrix
+
+| Registry | Import `@neotales/pkg` | Import `@neotales/pkg/<runtime>` |
+| --- | --- | --- |
+| **npm** | Direct runtime file on VaelJS (once `"vael"` is enabled), Bun, Deno, Node; universal bind-once `mod.js` on browsers, `workerd`, QuickJS-ng, txiki, and unmatched runtimes via `"import"`/`"default"` | Everyone importing that explicit subpath gets that single-runtime adapter |
+| **JSR** (`jsr:` / `npm.jsr.io`) | Everyone (`mod.ts`, flat exports only, zero per-call branching) | Everyone importing that explicit subpath |
+
+## JSR & security invariants
+
+1. **Zero static `vael:*` / `bun:*` / `tjs:*` imports** anywhere in published
+   JSR sources — including `./vael.ts`, `./bun.ts`, and `./txiki.ts`.
+   `deno publish --dry-run` rejects non-standard static schemes
+   (`invalid-external-import`). Always resolve builtins once via
+   `Vael.getBuiltInModule("vael:...")` and bind the result.
+2. **Vael capability-denial boundary (H-9):** when
+   `Vael.getBuiltInModule` exists and returns `undefined` for a `vael:*` or
+   `node:*` specifier (native/Lite mode or denied permission), treat that
+   denial as final — **never fall back to `process.getBuiltinModule`**.
+3. **JSR fast-types ("no slow types"):** every exported `const` and function
+   across all runtime subpaths carries explicit type annotations.
+4. **JSR doc score:** every exported runtime subpath carries a `@module`
+   JSDoc header, and JSDoc is preserved on all exports.
+5. **Zero top-level `await`** and zero constructor parameter properties
+   (erasable TypeScript, zero-stall imports on every runtime).
+
+## Package applicability & future blueprint
+
+| Package(s) | Pattern | Details |
+| --- | --- | --- |
+| **Pure-JS** (`chars`, `slices`, `strings`, `args`, `dotenv`, `js-crypto`) | Single `.` entrypoint (plus lightweight domain subpaths like `@neotales/x509/pem`) | No host-runtime branching; do not add redundant runtime subpaths. |
+| `@neotales/path` | Bind-once in `_globals.ts` only | Keeps its existing `./posix` and `./windows` subpaths; only `cwd()` and `isWindows` touch the host. |
+| `@neotales/env`, `@neotales/process` | Full 3-layer pattern | Bind-once `.` + isolated `./vael`, `./bun`, `./deno`, `./node`, `./txiki` + npm conditional `"exports"`. |
+| `js-os` (all 5: `darwin-keychain`, `linux-libsecret`, `win-cred`, `win-registry`, `is-elevated`) | Full 3-layer pattern | Decoupled from multi-backend `ffi.ts`/`registry.ts` barrels; lazy bind-once FFI on `.`; npm conditional `"exports"`. |
+| **Future `@neotales/fs` (`js-fs`) and `@neotales/exec` (`js-exec`)** | Full 3-layer pattern from day 1 | See the `@neotales/fs` contract below; `exec` aligns to `vael:exec` (argv-only, no implicit shell). |
+
+### `@neotales/fs` target contract (`js-fs`)
+
+`@neotales/fs` aligns to the `vael:fs` surface across isolated `./vael`,
+`./deno`, `./bun`, `./node`, `./txiki` subpaths plus the universal bind-once
+`.` and npm conditional `"exports"`:
+
+- Use **`cp` / `utimes` / `isDir` / `isFile`** naming.
+- **Drop `exists` / `existsSync`** — attempt the operation and classify the
+  error instead of existence-probing first.
+- Provide **`isNotFoundError` / `isAlreadyExistsError` /
+  `isPermissionDeniedError`** error classifiers.

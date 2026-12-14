@@ -36,6 +36,10 @@ All three families are validated against their independent local checkouts (not 
 
 `@neotales/test` and `@neotales/assert` are test harness imports and omitted; self-imports are not package dependencies. For `os`, cross-package source imports were absent. The checker validates package identities, JSR/npm twin presence, and twin version equality, not dependency edges.
 
+## Multi-runtime architecture
+
+Library structure across VaelJS (native & Lite), Bun, Deno, Node.js, Ende, txiki.js, QuickJS-ng, Cloudflare `workerd`, JerryScript, and browsers — universal bind-once `.`, decoupled `./vael`/`./bun`/`./deno`/`./node`/`./txiki` subpaths, and npm conditional `"exports"` — is specified in [docs/multi-runtime-architecture.md](docs/multi-runtime-architecture.md). **ClearScript (.NET V8) support is retired**: Neotales is implementing VaelJS support directly in .NET instead.
+
 ## Release strategy
 
 Mirrors `neotales/rs` (lockstep family repo + bare annotated SemVer tag):
