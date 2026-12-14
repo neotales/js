@@ -28,7 +28,7 @@ git clone https://github.com/neotales/js-os.git os
 git clone https://github.com/neotales/js-crypto.git crypto
 ```
 
-These are ordinary independent clones, not submodules. In particular, `crypto/` is the independent `js-crypto` checkout. The commands above are documentation only; cloning is a local setup choice and performs no publish or release operation.
+These are ordinary independent clones, not submodules. In particular, `crypto/` is the independent `js-crypto` checkout. All three checkouts validate locally at lockstep family versions (`std`/`os` `0.1.0-alpha.1`, `crypto` `0.0.0-alpha.0`); see the release strategy and planned family repos in [REPOS.md](REPOS.md). The commands above are documentation only; cloning is a local setup choice and performs no publish or release operation.
 
 ## VaelJS
 

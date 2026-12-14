@@ -1,6 +1,6 @@
 # Repository inventory
 
-`std` and `os` were cataloged by read-only verification against `/home/dev/work/js-lib` at commit `52239b9d281c8b5490c903e8d5a308eae842dd98` on 2026-12-11; they are separate independent package checkouts, not submodules. The crypto package names below are an inventory expectation and have not been validated against the independent checkout here.
+All three families are validated against their independent local checkouts (not submodules): `std` and `os` at lockstep `0.1.0-alpha.1`, and `crypto` at lockstep `0.0.0-alpha.0` (`age`, `crypto`, `keepass` → `crypto`, `x509`). `vjs check` confirms every JSR/npm twin pair shares its family version.
 
 ## Standard library (`std`)
 
@@ -29,17 +29,43 @@
 
 | Package | Direct package dependencies | Notes |
 | --- | --- | --- |
-| `@neotales/age` | not cataloged | |
-| `@neotales/crypto` | not cataloged | |
-| `@neotales/keepass` | not cataloged | |
-| `@neotales/x509` | not cataloged | |
+| `@neotales/age` | — | Age encryption |
+| `@neotales/crypto` | — | Cryptographic primitives |
+| `@neotales/keepass` | `crypto` | KeePass (KDBX) |
+| `@neotales/x509` | — | X.509 certificates |
 
-The dependency edges and release support for these packages are not asserted by this inventory. `@neotales/test` and `@neotales/assert` are test harness imports and omitted; self-imports are not package dependencies. For `os`, cross-package source imports were absent at the referenced revision. The checker validates package identities and JSR/npm twin presence, not dependency edges.
+`@neotales/test` and `@neotales/assert` are test harness imports and omitted; self-imports are not package dependencies. For `os`, cross-package source imports were absent. The checker validates package identities, JSR/npm twin presence, and twin version equality, not dependency edges.
+
+## Release strategy
+
+Mirrors `neotales/rs` (lockstep family repo + bare annotated SemVer tag):
+
+- **Lockstep per family:** every publishable JSR manifest (`deno.json`, plus its synced `ende.json` copy) and its generated npm twin (`package.json`) in a family repo shares the exact version of the release tag (`v` stripped). Private harnesses (`publish: false`) stay unversioned. Current targets: `v0.1.0-alpha.1` for `js-std`/`js-os`, `v0.0.0-alpha.0` for `js-crypto` (first publication).
+- **Bare annotated tags only:** `git tag -a vX.Y.Z[-alpha.N|-beta.N|-rc.N] -m "vX.Y.Z..."` (never lightweight, CalVer, or area-prefixed tags).
+- **OIDC publishing:** each family repo has a top-level `.github/workflows/release.yml` (no reusable-workflow indirection); the `publish` job alone carries `environment: production` and `id-token: write`, is gated to tag refs, and publishes to npm/JSR via trusted publishing. `check`/`preflight` jobs get `contents: read` and no environment, so they cannot mint a token.
+
+## Unported & planned family repos
+
+Seven packages from the archived `js-libraries` tree remain unported. The six published at `0.0.0` (`ansi`, `exec`, `fmt`, `fs`, `results`, `secrets`) need breaking-change treatment (alpha/first-post-split release with migration notices) when aligned to `vael:*`; `config` was never published and can be redesigned cleanly.
+
+| Package | Target family repo | Direction |
+| --- | --- | --- |
+| `@neotales/ansi` | `js-std` | Align to `vael:ansi` (pure functional signatures; drop the mutable settings singleton) |
+| `@neotales/fmt` | `js-std` | Align to `vael:fmt` and its subpaths |
+| `@neotales/results` | `js-std` | Redesign to `vael:results` (`Ok`/`Fail`) + `vael:error` companion |
+| `@neotales/secrets` | `js-crypto` | Moves out of `std`; build on `vael:crypto` AEAD/envelope primitives |
+| `@neotales/exec` | `js-exec` (new; mirrors `rs-exec`) | Align to `vael:exec`: argv-only (no implicit shell), `CommandStatus` returns from `run*` |
+| `@neotales/fs` | `js-fs` (new) | Align to `vael:fs` (see convention below); `vael:fs/acl` as a future companion |
+| `@neotales/config` | `js-config` (new; mirrors `rs-config`) | Clean redesign around an immutable snapshot; future `@neotales/config-keepass` restores the KeePass bridge dropped from `keepass` |
+
+Alignment means probing `vael:*` first (via `Vael.getBuiltInModule`) with portable fallbacks, not a 1:1 port. The `vael:fs` convention in particular: use `cp`/`utimes`/`isDir`/`isFile` naming, and drop `exists`/`existsSync` in favour of `isNotFoundError`/`isAlreadyExistsError`/`isPermissionDeniedError` — attempt the operation and classify the error instead of existence-probing first.
+
+Beyond the unported seven, the roadmap mirrors `neotales/rs` with candidate net-new families (`js-resilience`, `js-gotmpl`, `js-ssh`, `js-db`) for portable `vael:*` modules; none are inventoried here until they exist as checkouts.
 
 ## Local checkout shape
 
 The independent checkouts are optional and ignored here. Place clones at `./std/`, `./os/`, or `./crypto/` (`js-std`, `js-os`, and `js-crypto`, respectively). For each area, the checker accepts either `jsr/<package>/deno.json` plus `npm/<package>/package.json` directly in that clone, or the same pair under `<area>/jsr` and `<area>/npm` inside the clone (as in `js-lib`'s `std/` and `os/` subdirectories). Missing area checkouts are reported as skipped.
 
-The expected package sets are the tables above. For each package, the JSR source and its npm twin must both have a nonempty version and those two versions must be identical. There is no requirement that different packages share a version. Use each owning repository's build/test gates to establish generated twin validity. The crypto package set is an inventory expectation only; this check does not establish release support, dependency edges, or feature status.
+The expected package sets are the tables above. For each package, the JSR source and its npm twin must both have a nonempty version and those two versions must be identical. Within a lockstep family the packages should additionally share one version (reported as a warning on drift; see [Release strategy](#release-strategy)); different families may differ freely. Use each owning repository's build/test gates to establish generated twin validity. This check does not establish dependency edges or feature status.
 
 The two JSR test helpers `@neotales/assert` and `@neotales/test` are allowed as extras only when their manifest names match those specifiers and `publish` is exactly `false`; they do not require npm twins. Any other extra package, or either helper without both private-manifest properties, fails inventory validation.
