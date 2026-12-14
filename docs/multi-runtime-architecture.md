@@ -33,7 +33,7 @@ Design rules that follow from the goal:
 ### ClearScript retirement
 
 **ClearScript (.NET V8) support is retired** across `neotales/js`,
-`js-std`, `js-os`, and `js-crypto`. Neotales is implementing **VaelJS
+`js-std`, `js-os`, `js-crypto`, and `js-fs`. Neotales is implementing **VaelJS
 support directly in .NET**, which supersedes ClearScript as the .NET
 JavaScript embedding path. ClearScript host projects, test scripts, CI
 matrix lanes, and npm keywords are removed; pure-JS fallbacks (UTF-8,
@@ -304,13 +304,16 @@ or a specifier that does not resolve as published.
 | `@neotales/path` | Bind-once in `_globals.ts` + native VaelJS acceleration tier | Keeps its existing `./posix` and `./windows` subpaths; only `cwd()` and `isWindows` touch the host. Ships the acceleration-tier profile (`["vael", "import", "default"]` + `./vael`) like `strings`/`dotenv`/`slices`. |
 | `@neotales/env`, `@neotales/process` | Full 3-layer pattern | Bind-once `.` + isolated `./vael`, `./bun`, `./deno`, `./node`, `./txiki` + npm conditional `"exports"`. |
 | `js-os` (all 5: `darwin-keychain`, `linux-libsecret`, `win-cred`, `win-registry`, `is-elevated`) | Full 3-layer pattern | Decoupled from multi-backend `ffi.ts`/`registry.ts` barrels; lazy bind-once FFI on `.`; npm conditional `"exports"`. |
-| **Future `@neotales/fs` (`js-fs`) and `@neotales/exec` (`js-exec`)** | Full 3-layer pattern from day 1 | See the `@neotales/fs` contract below; `exec` aligns to `vael:exec` (argv-only, no implicit shell). |
+| `js-fs` (`@neotales/fs`, `@neotales/fs-acl`, `@neotales/archive`) | Full 3-layer pattern from day 1 | Ships isolated runtime subpaths plus universal bind-once `.` and npm conditional `"exports"`; see the `@neotales/fs` contract below. Lockstep `0.1.0-alpha.0`. |
+| **Future `@neotales/exec` (`js-exec`)** | Full 3-layer pattern from day 1 | `exec` aligns to `vael:exec` (argv-only, no implicit shell). |
 
-### `@neotales/fs` target contract (`js-fs`)
+### `@neotales/fs` contract (`js-fs`)
 
 `@neotales/fs` aligns to the `vael:fs` surface across isolated `./vael`,
 `./deno`, `./bun`, `./node`, `./txiki` subpaths plus the universal bind-once
-`.` and npm conditional `"exports"`:
+`.` and npm conditional `"exports"`. The `js-fs` family ships three public
+packages (`@neotales/fs`, `@neotales/fs-acl`, `@neotales/archive`) at lockstep
+`0.1.0-alpha.0`:
 
 - Use **`cp` / `utimes` / `isDir` / `isFile`** naming.
 - **Drop `exists` / `existsSync`** — attempt the operation and classify the

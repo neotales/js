@@ -2,6 +2,7 @@
 /std/
 /os/
 /crypto/
+/fs/
 /jsr/
 /npm/
 # Runtime/build/editor noise

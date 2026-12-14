@@ -5,6 +5,7 @@ const inventories: Record<string, string[]> = {
   std: ["args", "chars", "dotenv", "env", "path", "process", "slices", "strings"],
   os: ["darwin-keychain", "is-elevated", "linux-libsecret", "win-cred", "win-registry"],
   crypto: ["age", "crypto", "keepass", "x509"],
+  fs: ["archive", "fs", "fs-acl"],
 };
 
 function exists(path: string): boolean {

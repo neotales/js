@@ -6,7 +6,7 @@ Standalone local coordination repository for Neotales JavaScript libraries. The 
 
 1. Read [AGENTS.md](AGENTS.md) and [REPOS.md](REPOS.md).
 2. For the multi-runtime design (bind-once dispatch, decoupled runtime subpaths, npm conditional exports, and ClearScript retirement in favor of VaelJS in .NET), see [docs/multi-runtime-architecture.md](docs/multi-runtime-architecture.md).
-3. Place independent package checkouts under `std/`, `os/`, and/or `crypto/` (ignored by this repository).
+3. Place independent package checkouts under `std/`, `os/`, `crypto/`, and/or `fs/` (ignored by this repository).
 4. Run the checks with VaelJS (`v0.0.0-alpha.16` tasks in `vael.jsonc`):
 
    ```sh
@@ -27,9 +27,10 @@ From this repository root, clone package repositories into the ignored directori
 git clone https://github.com/neotales/js-std.git std
 git clone https://github.com/neotales/js-os.git os
 git clone https://github.com/neotales/js-crypto.git crypto
+git clone https://github.com/neotales/js-fs.git fs
 ```
 
-These are ordinary independent clones, not submodules. In particular, `crypto/` is the independent `js-crypto` checkout. All three checkouts validate locally at lockstep family versions (`std`/`os` `0.1.0-alpha.1`, `crypto` `0.0.0-alpha.0`); see the release strategy and planned family repos in [REPOS.md](REPOS.md). The commands above are documentation only; cloning is a local setup choice and performs no publish or release operation.
+These are ordinary independent clones, not submodules. In particular, `crypto/` is the independent `js-crypto` checkout and `fs/` is `js-fs`. All four checkouts use the flat root `jsr/<pkg>` + `npm/<pkg>` layout and validate locally at lockstep family versions (`std`/`os` `0.1.0-alpha.1`, `crypto` `0.0.0-alpha.0`, `fs` `0.1.0-alpha.0`) — 20 packages across 4 families. See the release strategy and planned family repos in [REPOS.md](REPOS.md). The commands above are documentation only; cloning is a local setup choice and performs no publish or release operation.
 
 ## VaelJS
 
