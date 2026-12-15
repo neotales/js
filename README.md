@@ -7,7 +7,7 @@ Standalone local coordination repository for Neotales JavaScript libraries. The 
 1. Read [AGENTS.md](AGENTS.md) and [REPOS.md](REPOS.md).
 2. For the multi-runtime design (bind-once dispatch, decoupled runtime subpaths, npm conditional exports, and ClearScript retirement in favor of VaelJS in .NET), see [docs/multi-runtime-architecture.md](docs/multi-runtime-architecture.md).
 3. Place independent package checkouts under `std/`, `os/`, `crypto/`, and/or `fs/` (ignored by this repository).
-4. Run the checks with VaelJS (`v0.0.0-alpha.16` tasks in `vael.jsonc`):
+4. Run the checks with VaelJS (`v0.0.0-alpha.18` tasks in `vael.jsonc`):
 
    ```sh
    # Run from this repository root; optional checkouts may be absent.
@@ -34,11 +34,11 @@ These are ordinary independent clones, not submodules. In particular, `crypto/` 
 
 ## VaelJS
 
-The official Linux installation guide is [vaeljs.com/getting-started/installation](https://vaeljs.com/getting-started/installation/). To install the documented pinned release `v0.0.0-alpha.16` on Linux x86_64, download its release archive and checksum list, verify before extraction, and put `vjs` on `PATH`:
+The official Linux installation guide is [vaeljs.com/getting-started/installation](https://vaeljs.com/getting-started/installation/). To install the documented pinned release `v0.0.0-alpha.18` on Linux x86_64, download its release archive and checksum list, verify before extraction, and put `vjs` on `PATH`:
 
 ```sh
 set -eu
-version=v0.0.0-alpha.16
+version=v0.0.0-alpha.18
 archive="vjs-${version}-linux-amd64.tar.gz"
 base="https://github.com/neotales/vaeljs/releases/download/${version}"
 tmp="$(mktemp -d)"
